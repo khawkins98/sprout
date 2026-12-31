@@ -82,14 +82,18 @@ static OSErr stop_script(Run *run) {
     return userCanceledErr;
 }
 
-static pascal OSErr active(int32_t ref) {
-    Run *run = (Run *)(intptr_t)ref;
+static bool still_live(Run *run) {
     uint32_t now = TickCount();
     if (now != run->pumped) {
         run->pumped = now;
         pump(0);
     }
-    if (!kit_live())
+    return kit_live();
+}
+
+static pascal OSErr active(int32_t ref) {
+    Run *run = (Run *)(intptr_t)ref;
+    if (!still_live(run))
         return stop_script(run);
     if ((uint32_t)(TickCount() - run->start) >= run->budget) {
         run->timedOut = true;
@@ -301,12 +305,11 @@ void execute_applescript(Call *c, Output *out) {
         stage = "runtime";
         err = execute(&osa, component, script, &run, &result);
     }
-    if (!err && result && !active(ref)) {
+    if (!err && !run.timedOut && result && still_live(&run)) {
         stage = "display";
         err = osa.display(component, result, typeChar, 0, &display);
     }
-    active(ref);
-    if (!kit_live())
+    if (!still_live(&run))
         out->failed = true;
     else if (run.timedOut) {
         const char text[] = "AppleScript timed out. Earlier actions may have completed.";
