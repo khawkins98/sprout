@@ -161,7 +161,8 @@ const Tool tools[ToolCount] = {
     [T_ExecuteScript] = {"execute_applescript",
                          "Run trusted AppleScript on the Mac with the user's privileges. Source is "
                          "logged. Returns display text or a compile/runtime error. Cooperative timeout "
-                         "does not undo actions. Never retry automatically.",
+                         "does not undo actions. run script obeys it for plain text only, not for "
+                         "files, compiled scripts or parameters. Never retry automatically.",
                          CHANGE,
                          {ScriptSource, -TimeoutMs}},
     [T_Dictionary] = {"get_script_dictionary",
