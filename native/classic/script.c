@@ -3,6 +3,7 @@
    The Retro68 Multiverse headers provide CFM and Apple events, but not OSA.h. */
 #include "bridge.h"
 #include "kit.h"
+#include <setjmp.h>
 
 extern pascal ComponentInstance OpenDefaultComponent(OSType, OSType);
 extern pascal int32_t CloseComponent(ComponentInstance);
@@ -56,7 +57,24 @@ typedef struct {
     bool timedOut;
     UniversalProcPtr send;
     int32_t ref;
+    /* A script can catch the stop error with try and carry on. After a short
+       grace period, leave OSAExecute directly from its callback. */
+    jmp_buf escape;
+    uint32_t stopped;
+    bool armed, stopping, sending;
 } Run;
+
+static OSErr stop_script(Run *run) {
+    uint32_t now = TickCount();
+    if (!run->stopping) {
+        run->stopping = true;
+        run->stopped = now;
+    } else if (run->armed && !run->sending && now - run->stopped >= 30) {
+        run->armed = false;
+        longjmp(run->escape, 1);
+    }
+    return userCanceledErr;
+}
 
 static pascal OSErr active(int32_t ref) {
     Run *run = (Run *)(intptr_t)ref;
@@ -66,10 +84,10 @@ static pascal OSErr active(int32_t ref) {
         pump(0);
     }
     if (!kit_live())
-        return userCanceledErr;
+        return stop_script(run);
     if ((uint32_t)(TickCount() - run->start) >= run->budget) {
         run->timedOut = true;
-        return userCanceledErr;
+        return stop_script(run);
     }
     return noErr;
 }
@@ -87,10 +105,25 @@ static pascal OSErr send_event(AppleEvent *event, AppleEvent *reply, AESendMode 
     }
     if (timeout < 0 || timeout > remaining)
         timeout = remaining;
-    if (run->send)
-        return (OSErr)CallUniversalProc(run->send, SendInfo, event, reply, mode, priority, timeout,
-                                        idle, filter, run->ref);
-    return AESend(event, reply, mode, priority, timeout, idle, filter);
+    run->sending = true;
+    OSErr err = run->send ? (OSErr)CallUniversalProc(run->send, SendInfo, event, reply, mode, priority,
+                                                     timeout, idle, filter, run->ref)
+                          : AESend(event, reply, mode, priority, timeout, idle, filter);
+    run->sending = false;
+    return err;
+}
+
+/* Its own function, so no local variable is live across setjmp. */
+static __attribute__((noinline)) int32_t execute(OSA *osa, ComponentInstance component,
+                                                 ScriptID script, Run *run, ScriptID *result) {
+    if (setjmp(run->escape)) {
+        *result = 0;
+        return userCanceledErr;
+    }
+    run->armed = true;
+    int32_t err = osa->execute(component, script, 0, NoUI, result);
+    run->armed = false;
+    return err;
 }
 
 /* A script can put arbitrary data in its error. Keep only the stage and
@@ -158,7 +191,7 @@ void execute_applescript(Call *c, Output *out) {
         err = osa.compile(component, &source, NoUI, &script);
     if (!err && !active(ref)) {
         stage = "runtime";
-        err = osa.execute(component, script, 0, NoUI, &result);
+        err = execute(&osa, component, script, &run, &result);
     }
     if (!err && result && !active(ref)) {
         stage = "display";

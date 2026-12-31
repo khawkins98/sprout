@@ -514,6 +514,12 @@ async function scripting() {
   // The clipboard addition needs more than the default stack. An overrun stops the Mac.
   await run('set the clipboard to "stack"');
   assert.equal((await run('the clipboard')).result,'"stack"');
+  // try catches the stop error too, so this loop must be left from the callback.
+  const caught='repeat\ntry\ndelay 1\nend try\nend repeat';
+  for(let i=0;i<3;i++) {
+    const stuck=await run(caught,300,true);
+    assert.ok(stuck.timedOut && stuck.errorNumber===-1712);
+  }
   assert.equal((await run('return 7'.padEnd(8192))).result,'7');
   const large='set s to "abcdefgh"\nrepeat 11 times\nset s to s & s\nend repeat\nreturn s';
   assert.match(await run(large,3000,true),/exceeds 8192/);
