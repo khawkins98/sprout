@@ -267,8 +267,6 @@ void inspect_window(Call *c, Output *out) {
             break;
         uint32_t pause = limit - elapsed;
         pump(pause > 6 ? 6 : pause);
-        if ((uint32_t)(TickCount() - start) >= limit)
-            break;
     }
     if (!kit_live()) {
         out->failed = true;
