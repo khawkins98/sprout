@@ -342,7 +342,9 @@ async def exercise(session):
     title = await call("get_front_window")
     assert "Fixture O" in title
     assert "File" in await call("list_menus")
-    assert "Mark\tM" in await call("get_menu_items", menu="File")
+    items = (await call("get_menu_items", menu="File")).splitlines()
+    assert items == ["Mark\tM", "Save\tS\tambiguous", "Save As…\tS\tambiguous"]
+    assert "key_press" in await call("menu_select", menu="File", item="Save As…", fails=True)
     await call("send_appleevent", app="ToolTarget", event="oapp")
     await call("open_document", path=source, app="ToolTarget")
     await front("ToolTarget")

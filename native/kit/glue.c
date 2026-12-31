@@ -268,18 +268,20 @@ static void menu_select(Call *c, Output *o) {
     wanted[0] = n;
     memcpy(wanted + 1, c->s[Item], n);
     int matches = 0;
+    bool ambiguous = false;
     char shortcut[2] = {0};
     for (char *line = (char *)tool_work.data; *line;) {
         char *end = strchr(line, '\r');
         if (!end)
             break;
         char *tab = memchr(line, '\t', end - line);
-        if (tab && tab - line <= 255 && end - tab == 2) {
+        if (tab && tab - line <= 255 && end - tab >= 2) {
             Str255 title;
             title[0] = tab - line;
             memcpy(title + 1, line, title[0]);
             if (EqualString(wanted, title, false, true)) {
                 matches++;
+                ambiguous = end - tab > 2;
                 shortcut[0] = tolower((unsigned char)tab[1]);
             }
         }
@@ -289,6 +291,10 @@ static void menu_select(Call *c, Output *o) {
     if (matches != 1 || shortcut[0] < 33 || GetFrontProcess(&after) ||
         memcmp(&front, &after, sizeof front)) {
         fail("No unique shortcut or foreground changed", 0);
+        return;
+    }
+    if (ambiguous) {
+        fail("This item may also need Shift, Option or Control. Use key_press with its exact keys", 0);
         return;
     }
     r.count = 0;

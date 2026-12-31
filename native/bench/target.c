@@ -51,6 +51,8 @@ int main(void) {
     InitCursor();
     MenuHandle file = NewMenu(129, (Byte *)"\004File");
     AppendMenu(file, (Byte *)"\006Mark/M");
+    AppendMenu(file, (Byte *)"\006Save/S");
+    AppendMenu(file, (Byte *)"\012Save As\311/S");
     InsertMenu(file, 0);
     DrawMenuBar();
     Rect r = {150, 200, 360, 700};

@@ -1,4 +1,5 @@
 #include "bridge.h"
+#include <ctype.h>
 #ifdef CLASSIC_MCP
 #include "kit.h"
 static bool switch_to(ProcessSerialNumber *p);
@@ -662,6 +663,37 @@ void menu_state(Call *c, Output *out) {
 }
 #endif
 
+/* GetItemCmd returns only the letter. Mac OS 9 gives any Shift, Option or Control
+   only to the application that owns the menu. AppleWorks draws its own menus and
+   sets the unused top bit of the style on items that need Shift. */
+static bool extra_key(MenuHandle menu, int item) {
+    int16_t style = 0; /* Mac OS writes one byte. Accept it at either end */
+    GetItemStyle(menu, item, &style);
+    return style & 0x8080;
+}
+
+/* Count the items on each letter in the menu bar and its submenus. Each list has
+   a six byte header with the offset of its last entry. */
+static void count_keys(Handle bar, Byte uses[128]) {
+    int size = GetHandleSize(bar);
+    for (int list = 0, start = 0; list < 2 && start + 6 <= size; ++list) {
+        int last = start + *(uint16_t *)(*bar + start);
+        for (int off = start + 6; off <= last && off + 6 <= size; off += 6) {
+            MenuHandle menu;
+            memcpy(&menu, *bar + off, sizeof menu);
+            if (!menu || !*menu)
+                continue;
+            for (int j = CountMItems(menu); j; --j) {
+                CharParameter key = 0;
+                GetItemCmd(menu, j, &key);
+                if (key > 32 && key < 127 && uses[tolower(key)] < 2 && !extra_key(menu, j))
+                    ++uses[tolower(key)];
+            }
+        }
+        start = last + 6;
+    }
+}
+
 static void menus(Request *r) {
     Str255 name;
     if (r->count && !string_arg(r, 0, name)) {
@@ -698,13 +730,18 @@ static void menus(Request *r) {
         if (!EqualString(title, name, false, false))
             continue;
         found = true;
+        Byte uses[128] = {0};
+        count_keys(bar, uses);
         int n = CountMItems(menu);
         for (int j = 1; j <= n; j++) {
             Str255 item;
             CharParameter key = 0;
             GetMenuItemText(menu, j, item);
             GetItemCmd(menu, j, &key);
-            if (!append("%.*s\t%c\r", item[0], item + 1, key >= 32 && key < 127 ? key : ' '))
+            if (key < 32 || key > 126)
+                key = ' ';
+            bool ambiguous = key != ' ' && (uses[tolower(key)] > 1 || extra_key(menu, j));
+            if (!append("%.*s\t%c%s\r", item[0], item + 1, key, ambiguous ? "\tambiguous" : ""))
                 break;
         }
         break;

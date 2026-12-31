@@ -109,8 +109,8 @@ Each server URL controls one Mac. The names below match `tools/list`. The [nativ
 | `click_control` | Click a unique visible, enabled standard button, checkbox or radio by label. |
 | `get_menu_state` | Inspect a foreground menu item’s enable flag, checkmark and shortcut. |
 | `list_menus` | List menu titles for the foreground application. |
-| `get_menu_items` | Read a menu’s commands and keyboard shortcuts. |
-| `menu_select` | Invoke a unique item with a Command shortcut. |
+| `get_menu_items` | Read a menu’s commands and keyboard shortcuts, marking those with uncertain modifiers. |
+| `menu_select` | Invoke a unique item with an unambiguous Command shortcut. |
 
 ### Input and clipboard
 
