@@ -9,6 +9,23 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from classic_mcp.__main__ import make_clients
+from classic_mcp.server import create_server
+
+
+class MenuMac:
+    """A Mac whose File menu has Save As on the same letter as Save."""
+
+    targets = {"local": None}
+
+    def __init__(self):
+        self.sent = []
+
+    def get(self, target):
+        return self
+
+    def request(self, op, *args):
+        self.sent.append(op)
+        return b"Close\tW\rSave\tS\tambiguous\rSave As\tS\tambiguous\r" if op == "menus" else b""
 
 
 class ServerTests(unittest.IsolatedAsyncioTestCase):
@@ -45,3 +62,12 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn("example.invalid", error.content[0].text)
             with self.assertRaises(FileExistsError):
                 make_clients(clients, config)
+
+    async def test_menu_select_declines_an_ambiguous_key(self):
+        mac = MenuMac()
+        server = create_server(mac)
+        with self.assertRaisesRegex(Exception, "key_press"):
+            await server.call_tool("classic_mac_menu_select", {"menu": "File", "item": "Save As"})
+        self.assertNotIn("key", mac.sent)
+        await server.call_tool("classic_mac_menu_select", {"menu": "File", "item": "Close"})
+        self.assertIn("key", mac.sent)

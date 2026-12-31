@@ -106,18 +106,28 @@ def create_server(fleet: Fleet) -> FastMCP:
 
     @tool("get_menu_items", read=True)
     def items(menu: str, target: TargetName = None) -> str:
-        """Get front app menu items and Command shortcuts by menu title, e.g. File."""
+        """Get front app menu items and Command shortcuts by menu title, e.g. File.
+
+        Uncertain modifiers are marked ambiguous.
+        """
         return query(target, "menus", encode(menu))
 
     @tool("menu_select", destructive=True)
     def menu_select(menu: str, item: str, target: TargetName = None) -> str:
-        """Invoke a named front app menu item using its Command shortcut. Verify with a screenshot."""
+        """Invoke a named front app menu item using its Command shortcut. Verify with a screenshot.
+
+        Declines an ambiguous key.
+        """
         rows = [line.partition("\t") for line in items(menu, target).splitlines()]
         matches = [
             shortcut.strip() for title, _, shortcut in rows if title.casefold() == item.casefold()
         ]
         if len(matches) != 1 or not matches[0]:
             raise MacError("No unique Command shortcut for this item. Use the mouse instead.")
+        if "\t" in matches[0]:
+            raise MacError(
+                "This item may also need Shift, Option or Control. Use key_press with its exact keys"
+            )
         return perform(target, "key", *key_args(matches[0].lower(), "cmd"))
 
     @tool("mouse_move")
